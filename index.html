@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="منصة تدريب شاملة على اختبار القدرات العامة — آلاف الأسئلة الحقيقية مع خلط ذكي وشرح مفصل وإحصائيات تقدم">
+<title>قدرات | منصة التدريب الشاملة</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ═══════════ الشاشة الرئيسية ═══════════ -->
+<div id="screen-home" class="screen active">
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="logo">🎯 قدرات</div>
+      <h1>منصة التدريب الشاملة<br><span>على اختبار القدرات العامة</span></h1>
+      <p class="hero-sub">آلاف الأسئلة الحقيقية من أقوى البنوك • خلط ذكي للأسئلة والخيارات • شرح بسيط ومفصل • لوحة إحصائيات لتقدّمك</p>
+      <div class="hero-actions">
+        <button class="btn btn-primary btn-lg" onclick="goSetup()">🚀 ابدأ الاختبار</button>
+        <button class="btn btn-ghost btn-lg" onclick="goStats()">📊 إحصائياتي</button>
+      </div>
+      <div class="hero-badges" id="hero-badges"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="section">
+      <h2 class="section-title">📚 بنوك الأسئلة</h2>
+      <p class="section-sub">اختر بنكاً للبدء — أو ادمج عدة بنوك في اختبار واحد</p>
+      <div class="bank-grid" id="bank-grid"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">🧠 أنواع الأسئلة</h2>
+      <div class="type-grid" id="type-grid"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">📊 لمحة عن تقدّمك</h2>
+      <div class="mini-stats" id="mini-stats"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ═══════════ إعداد الاختبار ═══════════ -->
+<div id="screen-setup" class="screen">
+  <header class="topbar">
+    <button class="btn btn-ghost" onclick="goHome()">← الرئيسية</button>
+    <div class="topbar-title">إعداد الاختبار</div>
+  </header>
+  <main class="container narrow">
+    <div class="setup-card">
+      <h3>١ • اختر البنك <span class="hint">يمكن دمج أكثر من بنك ✓</span></h3>
+      <div class="choose-grid" id="setup-banks"></div>
+    </div>
+    <div class="setup-card">
+      <h3>٢ • اختر أنواع الأسئلة <span class="hint">اتركها كلها لاختبار شامل</span></h3>
+      <div class="choose-grid" id="setup-types"></div>
+    </div>
+    <div class="setup-card">
+      <h3>٣ • عدد الأسئلة</h3>
+      <div class="choose-row" id="setup-count">
+        <button data-n="10">١٠</button><button data-n="20">٢٠</button>
+        <button data-n="30">٣٠</button><button data-n="60">٦٠</button>
+        <button data-n="0">الكل</button>
+      </div>
+    </div>
+    <div class="setup-card">
+      <h3>٤ • وضع التدريب</h3>
+      <div class="choose-row" id="setup-mode">
+        <button data-m="practice">💪 تدريب<br><small>تصحيح فوري + شرح</small></button>
+        <button data-m="exam">📝 اختبار<br><small>النتيجة في النهاية</small></button>
+      </div>
+    </div>
+    <div class="setup-card">
+      <h3>٥ • مؤقّت الاختبار <span class="hint">اختياري</span></h3>
+      <div class="choose-row" id="setup-timer">
+        <button data-t="0">بدون</button><button data-t="90">دقيقة ونصف</button>
+        <button data-t="120">دقيقتان</button><button data-t="300">٥ دقائق</button>
+      </div>
+    </div>
+    <div class="setup-actions">
+      <button class="btn btn-primary btn-lg btn-block" id="btn-start" onclick="startQuiz()" disabled>ابدأ ←</button>
+    </div>
+  </main>
+</div>
+
+<!-- ═══════════ شاشة الاختبار ═══════════ -->
+<div id="screen-quiz" class="screen">
+  <header class="quizbar">
+    <button class="btn btn-ghost btn-sm" onclick="quitQuiz()">✕</button>
+    <div class="quiz-progress-wrap">
+      <div class="quiz-progress-label"><span id="quiz-pos">١</span> / <span id="quiz-total">١٠</span></div>
+      <div class="quiz-progress"><div class="quiz-progress-fill" id="quiz-fill"></div></div>
+    </div>
+    <div class="quiz-timer" id="quiz-timer" hidden>⏱ <span id="timer-text">00:00</span></div>
+    <div class="quiz-score" id="quiz-score"></div>
+  </header>
+
+  <main class="container narrow">
+    <div class="qcard" id="qcard"></div>
+    <div class="quiz-nav">
+      <button class="btn btn-primary btn-lg" id="btn-next" onclick="nextQuestion()">التالي ←</button>
+    </div>
+  </main>
+</div>
+
+<!-- ═══════════ النتائج ═══════════ -->
+<div id="screen-result" class="screen">
+  <header class="topbar">
+    <button class="btn btn-ghost" onclick="goHome()">← الرئيسية</button>
+    <div class="topbar-title">النتيجة</div>
+  </header>
+  <main class="container narrow">
+    <div class="result-hero" id="result-hero"></div>
+    <div class="result-actions">
+      <button class="btn btn-primary" onclick="reviewQuiz()">🔍 مراجعة الأسئلة</button>
+      <button class="btn btn-ghost" onclick="goSetup()">🔁 اختبار جديد</button>
+      <button class="btn btn-ghost" onclick="goStats()">📊 الإحصائيات</button>
+    </div>
+    <div id="review-list"></div>
+  </main>
+</div>
+
+<!-- ═══════════ الإحصائيات ═══════════ -->
+<div id="screen-stats" class="screen">
+  <header class="topbar">
+    <button class="btn btn-ghost" onclick="goHome()">← الرئيسية</button>
+    <div class="topbar-title">لوحة الإحصائيات</div>
+    <button class="btn btn-danger btn-sm" onclick="resetStats()">تصفير</button>
+  </header>
+  <main class="container">
+    <div class="stats-grid" id="stats-grid"></div>
+    <div class="stats-section">
+      <h3>📅 نشاطك آخر ١٤ يوماً</h3>
+      <div class="chart" id="chart-days"></div>
+    </div>
+    <div class="stats-section">
+      <h3>📚 تقدمك في البنوك <span class="hint">كم سؤال حليت وكم قسم أكملت</span></h3>
+      <div id="stats-banks"></div>
+    </div>
+    <div class="stats-section">
+      <h3>🧠 حسب نوع السؤال</h3>
+      <div id="stats-types"></div>
+    </div>
+  </main>
+</div>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="footer-brand">🎯 قدرات — منصة التدريب الشاملة</div>
+    <div class="footer-note">جميع الأسئلة من تجميعات متاحة مجاناً لأغراض التدريب الذاتي</div>
+    <div class="footer-credit">✍️ بقلم القيصر</div>
+  </div>
+</footer>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="data/meta.js"></script>
+<script src="data/intros.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
