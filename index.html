@@ -3,22 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="منصة تدريب شاملة على اختبار القدرات العامة — آلاف الأسئلة الحقيقية مع خلط ذكي وشرح مفصل وإحصائيات تقدم">
+<meta name="description" content="منصة تدريب شاملة على اختبار القدرات العامة — آلاف الأسئلة الحقيقية مع خلط ذكي وشرح مفصل وإحصائيات تقدم وتحكم كامل">
+<meta name="theme-color" content="#070f1c">
 <title>قدرات | منصة التدريب الشاملة</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- ═══════════ الشاشة الرئيسية ═══════════ -->
+<!-- ═══════════ الرئيسية ═══════════ -->
 <div id="screen-home" class="screen active">
   <header class="hero">
     <div class="hero-inner">
       <div class="logo">🎯 قدرات</div>
       <h1>منصة التدريب الشاملة<br><span>على اختبار القدرات العامة</span></h1>
-      <p class="hero-sub">آلاف الأسئلة الحقيقية من أقوى البنوك • خلط ذكي للأسئلة والخيارات • شرح بسيط ومفصل • لوحة إحصائيات لتقدّمك</p>
+      <p class="hero-sub">آلاف الأسئلة الحقيقية من أقوى البنوك • أربع خيارات دائماً كما في الاختبار • خلط ذكي • شرح بسيط ومفصل • تحكم كامل في اختيارك</p>
       <div class="hero-actions">
-        <button class="btn btn-primary btn-lg" onclick="goSetup()">🚀 ابدأ الاختبار</button>
+        <button class="btn btn-primary btn-lg" onclick="goSetup()">🚀 ابدأ اختباراً</button>
+        <button class="btn btn-ghost btn-lg" onclick="goBrowse()">🔍 تصفّح كل الأسئلة</button>
         <button class="btn btn-ghost btn-lg" onclick="goStats()">📊 إحصائياتي</button>
       </div>
       <div class="hero-badges" id="hero-badges"></div>
@@ -27,13 +29,14 @@
 
   <main class="container">
     <section class="section">
-      <h2 class="section-title">📚 بنوك الأسئلة</h2>
-      <p class="section-sub">اختر بنكاً للبدء — أو ادمج عدة بنوك في اختبار واحد</p>
+      <h2 class="section-title">📚 البنوك والتجميعات</h2>
+      <p class="section-sub">اضغط أي بنك لتبدأ منه • ومن الإعداد يمكنك دمج عدة بنوك معاً</p>
       <div class="bank-grid" id="bank-grid"></div>
     </section>
 
     <section class="section">
       <h2 class="section-title">🧠 أنواع الأسئلة</h2>
+      <p class="section-sub">اضغط نوعاً لتصفّح أسئلته فقط</p>
       <div class="type-grid" id="type-grid"></div>
     </section>
 
@@ -44,41 +47,66 @@
   </main>
 </div>
 
-<!-- ═══════════ إعداد الاختبار ═══════════ -->
+<!-- ═══════════ الإعداد ═══════════ -->
 <div id="screen-setup" class="screen">
   <header class="topbar">
-    <button class="btn btn-ghost" onclick="goHome()">← الرئيسية</button>
+    <button class="btn btn-ghost btn-sm" onclick="goHome()">← الرئيسية</button>
     <div class="topbar-title">إعداد الاختبار</div>
+    <span class="sel-count" id="setup-summary"></span>
   </header>
   <main class="container narrow">
     <div class="setup-card">
-      <h3>١ • اختر البنك <span class="hint">يمكن دمج أكثر من بنك ✓</span></h3>
+      <h3>١ • البنوك <span class="hint">اختر واحداً أو ادمج عدة ✓</span></h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="chip" onclick="selAllBanks(true)">تحديد الكل</button>
+        <button class="chip" onclick="selAllBanks(false)">مسح التحديد</button>
+      </div>
       <div class="choose-grid" id="setup-banks"></div>
     </div>
     <div class="setup-card">
-      <h3>٢ • اختر أنواع الأسئلة <span class="hint">اتركها كلها لاختبار شامل</span></h3>
+      <h3>٢ • أنواع الأسئلة <span class="hint">اتركها فارغة = كل الأنواع</span></h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="chip" onclick="selAllTypes(true)">تحديد الكل</button>
+        <button class="chip" onclick="selAllTypes(false)">مسح التحديد</button>
+      </div>
       <div class="choose-grid" id="setup-types"></div>
     </div>
     <div class="setup-card">
-      <h3>٣ • عدد الأسئلة</h3>
+      <h3>٣ • مصدر الأسئلة <span class="hint">تحكّم بمن تُختبر</span></h3>
+      <div class="choose-row" id="setup-source">
+        <button data-s="all">كل الأسئلة</button>
+        <button data-s="new">لم أحلّها بعد</button>
+        <button data-s="wrong">أخطأت فيها سابقاً</button>
+        <button data-s="fav">⭐ مفضلاتي</button>
+      </div>
+    </div>
+    <div class="setup-card">
+      <h3>٤ • عدد الأسئلة</h3>
       <div class="choose-row" id="setup-count">
         <button data-n="10">١٠</button><button data-n="20">٢٠</button>
         <button data-n="30">٣٠</button><button data-n="60">٦٠</button>
-        <button data-n="0">الكل</button>
+        <button data-n="100">١٠٠</button><button data-n="0">الكل</button>
       </div>
     </div>
     <div class="setup-card">
-      <h3>٤ • وضع التدريب</h3>
+      <h3>٥ • ترتيب الأسئلة</h3>
+      <div class="choose-row" id="setup-order">
+        <button data-o="random">🔀 عشوائي</button>
+        <button data-o="seq">📑 تسلسلي</button>
+      </div>
+    </div>
+    <div class="setup-card">
+      <h3>٦ • وضع التدريب</h3>
       <div class="choose-row" id="setup-mode">
-        <button data-m="practice">💪 تدريب<br><small>تصحيح فوري + شرح</small></button>
-        <button data-m="exam">📝 اختبار<br><small>النتيجة في النهاية</small></button>
+        <button data-m="practice">💪 تدريب<small>تصحيح فوري + شرح</small></button>
+        <button data-m="exam">📝 اختبار<small>النتيجة في النهاية</small></button>
       </div>
     </div>
     <div class="setup-card">
-      <h3>٥ • مؤقّت الاختبار <span class="hint">اختياري</span></h3>
+      <h3>٧ • مؤقّت الاختبار <span class="hint">اختياري</span></h3>
       <div class="choose-row" id="setup-timer">
         <button data-t="0">بدون</button><button data-t="90">دقيقة ونصف</button>
-        <button data-t="120">دقيقتان</button><button data-t="300">٥ دقائق</button>
+        <button data-t="120">دقيقتان</button><button data-t="180">ثلاث دقائق</button>
       </div>
     </div>
     <div class="setup-actions">
@@ -87,21 +115,28 @@
   </main>
 </div>
 
-<!-- ═══════════ شاشة الاختبار ═══════════ -->
+<!-- ═══════════ الاختبار ═══════════ -->
 <div id="screen-quiz" class="screen">
   <header class="quizbar">
-    <button class="btn btn-ghost btn-sm" onclick="quitQuiz()">✕</button>
+    <button class="btn btn-ghost btn-sm" onclick="quitQuiz()">✕ إنهاء</button>
     <div class="quiz-progress-wrap">
       <div class="quiz-progress-label"><span id="quiz-pos">١</span> / <span id="quiz-total">١٠</span></div>
       <div class="quiz-progress"><div class="quiz-progress-fill" id="quiz-fill"></div></div>
     </div>
     <div class="quiz-timer" id="quiz-timer" hidden>⏱ <span id="timer-text">00:00</span></div>
     <div class="quiz-score" id="quiz-score"></div>
+    <button class="icon-btn" id="btn-fav" onclick="toggleFav()" title="أضف للمفضلة">☆</button>
+    <button class="icon-btn" onclick="toggleJump()" title="تنقّل سريع">☰</button>
   </header>
 
   <main class="container narrow">
+    <div class="jump-panel" id="jump-panel" hidden>
+      <div style="font-size:14px;font-weight:700;color:#dceaf7">🗺️ خريطة الأسئلة — اضغط أي رقم للانتقال إليه مباشرة</div>
+      <div class="jump-grid" id="jump-grid"></div>
+    </div>
     <div class="qcard" id="qcard"></div>
     <div class="quiz-nav">
+      <button class="btn btn-ghost" id="btn-prev" onclick="prevQuestion()">→ السابق</button>
       <button class="btn btn-primary btn-lg" id="btn-next" onclick="nextQuestion()">التالي ←</button>
     </div>
   </main>
@@ -110,24 +145,69 @@
 <!-- ═══════════ النتائج ═══════════ -->
 <div id="screen-result" class="screen">
   <header class="topbar">
-    <button class="btn btn-ghost" onclick="goHome()">← الرئيسية</button>
+    <button class="btn btn-ghost btn-sm" onclick="goHome()">← الرئيسية</button>
     <div class="topbar-title">النتيجة</div>
   </header>
   <main class="container narrow">
     <div class="result-hero" id="result-hero"></div>
     <div class="result-actions">
       <button class="btn btn-primary" onclick="reviewQuiz()">🔍 مراجعة الأسئلة</button>
-      <button class="btn btn-ghost" onclick="goSetup()">🔁 اختبار جديد</button>
+      <button class="btn btn-ghost" onclick="retryWrong()">🔁 أخطائي فقط</button>
+      <button class="btn btn-ghost" onclick="goSetup()">✨ اختبار جديد</button>
       <button class="btn btn-ghost" onclick="goStats()">📊 الإحصائيات</button>
     </div>
     <div id="review-list"></div>
   </main>
 </div>
 
+<!-- ═══════════ المتصفح ═══════════ -->
+<div id="screen-browse" class="screen">
+  <header class="topbar">
+    <button class="btn btn-ghost btn-sm" onclick="goHome()">← الرئيسية</button>
+    <div class="topbar-title">تصفّح الأسئلة</div>
+    <button class="btn btn-primary btn-sm" id="btn-quiz-sel" onclick="quizFromSelection()" disabled>اختبر المحدد</button>
+  </header>
+  <main class="container">
+    <div class="filters">
+      <div class="filter-row">
+        <label>البنك</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="flt-banks"></div>
+      </div>
+      <div class="filter-row">
+        <label>النوع</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="flt-types"></div>
+      </div>
+      <div class="filter-row">
+        <label>الحالة</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="flt-status">
+          <button class="chip" data-st="all">الكل</button>
+          <button class="chip" data-st="new">لم أحلّها</button>
+          <button class="chip" data-st="wrong">أخطأت فيها</button>
+          <button class="chip" data-st="fav">⭐ مفضلة</button>
+        </div>
+      </div>
+      <div class="filter-row">
+        <label>بحث</label>
+        <input class="search-input" id="flt-search" placeholder="اكتب كلمة من نص السؤال…" oninput="onSearch(this.value)">
+        <button class="btn btn-ghost btn-sm" onclick="clearFilters()">مسح الكل</button>
+      </div>
+    </div>
+    <div class="browse-bar">
+      <div class="browse-count" id="browse-count"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="chip" onclick="selectAllVisible(true)">تحديد المعروض</button>
+        <button class="chip" onclick="selectAllVisible(false)">إلغاء التحديد</button>
+      </div>
+    </div>
+    <div id="browse-list"></div>
+    <button class="btn btn-ghost load-more" id="btn-more" onclick="browseMore()" hidden>عرض المزيد ↓</button>
+  </main>
+</div>
+
 <!-- ═══════════ الإحصائيات ═══════════ -->
 <div id="screen-stats" class="screen">
   <header class="topbar">
-    <button class="btn btn-ghost" onclick="goHome()">← الرئيسية</button>
+    <button class="btn btn-ghost btn-sm" onclick="goHome()">← الرئيسية</button>
     <div class="topbar-title">لوحة الإحصائيات</div>
     <button class="btn btn-danger btn-sm" onclick="resetStats()">تصفير</button>
   </header>
@@ -138,7 +218,7 @@
       <div class="chart" id="chart-days"></div>
     </div>
     <div class="stats-section">
-      <h3>📚 تقدمك في البنوك <span class="hint">كم سؤال حليت وكم قسم أكملت</span></h3>
+      <h3>📚 تقدمك في البنوك <span class="hint">كم سؤال حللت وكم قسم أكملت</span></h3>
       <div id="stats-banks"></div>
     </div>
     <div class="stats-section">
@@ -151,7 +231,7 @@
 <footer class="footer">
   <div class="footer-inner">
     <div class="footer-brand">🎯 قدرات — منصة التدريب الشاملة</div>
-    <div class="footer-note">جميع الأسئلة من تجميعات متاحة مجاناً لأغراض التدريب الذاتي</div>
+    <div class="footer-note">جميع الأسئلة من تجميعات متاحة لأغراض التدريب الذاتي • أربع خيارات لكل سؤال كما في الاختبار الرسمي</div>
     <div class="footer-credit">✍️ بقلم القيصر</div>
   </div>
 </footer>
