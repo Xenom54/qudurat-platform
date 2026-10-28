@@ -26,21 +26,25 @@ function toast(msg){
 function todayKey(){ return new Date().toISOString().slice(0, 10); }
 
 /* ───── التخزين ───── */
-const SKEY = "qudurat_stats_v3";
+const SKEY = "qudurat_stats_v4";
 let STATS = loadStats();
 function freshStats(){
-  return {solved:0, correct:0, days:{}, banks:{}, types:{}, sessions:0, best:0, streak:0,
-          lastDay:null, fav:{}, wrong:{}, seen:{}};
+  return {solved:0, correct:0, days:{}, banks:{}, types:{}, subtypes:{}, bankAcc:{},
+          sessions:0, best:0, streak:0, lastDay:null, fav:{}, wrong:{}, seen:{},
+          history:[], totalMs:0, byMode:{practice:{s:0,c:0}, exam:{s:0,c:0}, sim:{s:0,c:0}}};
 }
 function loadStats(){
   try{
     const s = JSON.parse(localStorage.getItem(SKEY));
     if(!s) return freshStats();
     const f = freshStats();
-    return Object.assign(f, s, {
+    const m = Object.assign(f, s, {
       fav: s.fav || {}, wrong: s.wrong || {}, seen: s.seen || {},
-      banks: s.banks || {}, types: s.types || {}, days: s.days || {}
+      banks: s.banks || {}, types: s.types || {}, days: s.days || {},
+      subtypes: s.subtypes || {}, bankAcc: s.bankAcc || {}, history: s.history || [],
+      byMode: Object.assign({practice:{s:0,c:0}, exam:{s:0,c:0}, sim:{s:0,c:0}}, s.byMode || {})
     });
+    return m;
   }catch(e){ return freshStats(); }
 }
 function saveStats(){ try{ localStorage.setItem(SKEY, JSON.stringify(STATS)); }catch(e){} }
@@ -56,7 +60,7 @@ function toggleFavAt(sid, i){
 }
 let _curType = null, _curQ = null;
 
-function recordAnswer(sid, idx, ok){
+function recordAnswer(sid, idx, ok, ms, subtype, mode){
   const b = bankStat(sid);
   const prev = b.a[idx];
   if(prev === undefined) STATS.solved++;
@@ -67,9 +71,19 @@ function recordAnswer(sid, idx, ok){
   STATS.seen[sid][idx] = 1;
   if(!STATS.wrong[sid]) STATS.wrong[sid] = {};
   if(ok) delete STATS.wrong[sid][idx]; else STATS.wrong[sid][idx] = 1;
-  const t = STATS.types[_curType] || (STATS.types[_curType] = {s:0, c:0});
+  const t = STATS.types[_curType] || (STATS.types[_curType] = {s:0, c:0, ms:0});
   if(prev === undefined){ t.s++; if(ok) t.c++; }
   else if(prev !== 1 && ok) t.c++;
+  if(ms) { t.ms = (t.ms || 0) + ms; STATS.totalMs = (STATS.totalMs || 0) + ms; }
+  if(subtype){
+    const st = STATS.subtypes[subtype] || (STATS.subtypes[subtype] = {s:0, c:0, ms:0});
+    if(prev === undefined){ st.s++; if(ok) st.c++; } else if(prev !== 1 && ok) st.c++;
+    if(ms) st.ms = (st.ms || 0) + ms;
+  }
+  const ba = STATS.bankAcc[sid] || (STATS.bankAcc[sid] = {s:0, c:0});
+  if(prev === undefined){ ba.s++; if(ok) ba.c++; } else if(prev !== 1 && ok) ba.c++;
+  const md = STATS.byMode[mode || "practice"] || (STATS.byMode[mode || "practice"] = {s:0, c:0});
+  if(prev === undefined){ md.s++; if(ok) md.c++; } else if(prev !== 1 && ok) md.c++;
   const d = todayKey();
   STATS.days[d] = (STATS.days[d] || 0) + 1;
   if(STATS.lastDay !== d){
@@ -101,16 +115,37 @@ function bankLabel(sid){
 }
 
 /* ───── التنقل ───── */
+const ROUTES = {
+  "": "screen-home", "/": "screen-home", "/home": "screen-home",
+  "/statistics": "screen-stats", "/stats": "screen-stats",
+  "/browse": "screen-browse", "/exam": "screen-exam", "/setup": "screen-setup"
+};
+function setRoute(path){ try{ if(location.hash !== "#" + path) location.hash = path; }catch(e){} }
 function show(id){
   $$(".screen").forEach(x => x.classList.remove("active"));
   const el = $("#" + id);
   if(el) el.classList.add("active");
   window.scrollTo(0, 0);
 }
-function goHome(){ renderHome(); show("screen-home"); }
-function goSetup(){ show("screen-setup"); renderSetup(); }
-function goStats(){ renderStats(); show("screen-stats"); }
-function goBrowse(){ show("screen-browse"); renderBrowseFilters(); browseReset(); }
+function goHome(){ setRoute("/"); renderHome(); show("screen-home"); }
+function goSetup(){ setRoute("/setup"); show("screen-setup"); renderSetup(); }
+function goStats(){ setRoute("/statistics"); show("screen-stats"); renderStats(); }
+function goExam(){ setRoute("/exam"); show("screen-exam"); renderExam(); }
+function goBrowse(){ setRoute("/browse"); show("screen-browse"); renderBrowseFilters(); browseReset(); }
+function routeFromHash(){
+  const p = (location.hash || "").replace(/^#/, "") || "/";
+  const id = ROUTES[p];
+  if(id === "screen-home"){ renderHome(); show(id); return; }
+  if(id === "screen-stats"){ show(id); renderStats(); return; }
+  if(id === "screen-browse"){ show(id); renderBrowseFilters(); browseReset(); return; }
+  if(id === "screen-exam"){ show(id); renderExam(); return; }
+  if(id === "screen-setup"){ show(id); renderSetup(); return; }
+  renderHome(); show("screen-home");
+}
+window.addEventListener("hashchange", () => {
+  if($("#screen-quiz").classList.contains("active")) return;
+  routeFromHash();
+});
 
 /* ───── الرئيسية ───── */
 const TYPE_ICONS = {تناظر:"🔗", خطأ:"❌", اكمال:"✍️", قطع:"📄", كمي:"🧮", شاذة:"🚫"};
@@ -264,7 +299,9 @@ function launchQuiz(pool, opt){
   QUIZ = {
     qs: pool, n: 0, score: 0, answered: 0,
     mode: opt.mode, timer: opt.timer, tleft: opt.timer,
-    results: [], started: Date.now(), passages: {}
+    results: [], started: Date.now(), passages: {},
+    kind: opt.kind || opt.mode, label: opt.label || "",
+    sections: opt.sections || null, sIdx: 0, qStart: Date.now()
   };
   SEL.banks.forEach(sid => Object.assign(QUIZ.passages, (DATA[sid] || {}).passages || {}));
   $("#quiz-total").textContent = toAr(pool.length);
@@ -293,8 +330,33 @@ function startTimer(){
 function renderQuestion(){
   const q = QUIZ.qs[QUIZ.n];
   _curType = q.t; _curQ = q;
-  $("#quiz-pos").textContent = toAr(QUIZ.n + 1);
-  $("#quiz-fill").style.width = (QUIZ.n / QUIZ.qs.length * 100) + "%";
+  QUIZ.qStart = Date.now();
+  const isSim = !!(QUIZ.sections);
+  const secB = $("#sec-banner");
+  if(secB){
+    secB.hidden = !isSim;
+    if(isSim){
+      const s = QUIZ.sections[QUIZ.sIdx];
+      const inSec = QUIZ.results.filter(r => {
+        const i = QUIZ.qs.indexOf(r.q);
+        return i >= s.start && i <= s.end;
+      }).length;
+      secB.innerHTML = `<span class="sb-name">${s.name}</span>
+        <span class="sb-meta">${toAr(QUIZ.sIdx + 1)} من ${toAr(QUIZ.sections.length)} •
+        القسم: ${toAr(inSec)}/${toAr(s.end - s.start + 1)} سؤال</span>`;
+    }
+  }
+  const secBtn = $("#btn-secnext");
+  if(secBtn) secBtn.hidden = !isSim;
+  if(QUIZ.sections){
+    const s = QUIZ.sections[QUIZ.sIdx];
+    $("#quiz-pos").textContent = toAr(QUIZ.n - s.start + 1);
+    $("#quiz-total").textContent = toAr(s.end - s.start + 1);
+    $("#quiz-fill").style.width = ((QUIZ.n - s.start + 1) / (s.end - s.start + 1) * 100) + "%";
+  } else {
+    $("#quiz-pos").textContent = toAr(QUIZ.n + 1);
+    $("#quiz-fill").style.width = (QUIZ.n / QUIZ.qs.length * 100) + "%";
+  }
   $("#quiz-score").textContent = QUIZ.answered ? `✓ ${toAr(QUIZ.score)}/${toAr(QUIZ.answered)}` : "";
   $("#btn-fav").textContent = isFav(q.__sid, q.__i) ? "★" : "☆";
   $("#btn-fav").classList.toggle("on", isFav(q.__sid, q.__i));
@@ -349,8 +411,17 @@ function renderQuestion(){
     if(done.mode === "mcq") showFeedback(done.ok, q);
     else $("#reveal-slot").innerHTML = revealHtml(q);
   }
-  $("#btn-next").textContent = (QUIZ.n === QUIZ.qs.length - 1) ? "النتيجة ←" : "التالي ←";
-  $("#btn-prev").disabled = QUIZ.n === 0;
+  if(QUIZ.sections){
+    const s = QUIZ.sections[QUIZ.sIdx];
+    const lastOfSec = QUIZ.n >= s.end;
+    const lastAll = QUIZ.sIdx >= QUIZ.sections.length - 1;
+    $("#btn-next").textContent = lastOfSec
+      ? (lastAll ? "النتيجة النهائية ←" : "القسم التالي ←") : "التالي ←";
+    $("#btn-prev").disabled = QUIZ.n <= s.start;
+  } else {
+    $("#btn-next").textContent = (QUIZ.n === QUIZ.qs.length - 1) ? "النتيجة ←" : "التالي ←";
+    $("#btn-prev").disabled = QUIZ.n === 0;
+  }
   buildJump();
 }
 function optionEntries(q){
@@ -387,8 +458,9 @@ function pickOption(btn, correct, entries){
   });
   QUIZ.answered++;
   if(correct) QUIZ.score++;
-  recordAnswer(q.__sid, q.__i, correct);
-  QUIZ.results.push({q, ok: correct, picked: btn._txt, pickedIdx: idx, mode: "mcq"});
+  const _ms = QUIZ.qStart ? (Date.now() - QUIZ.qStart) : 0;
+  recordAnswer(q.__sid, q.__i, correct, _ms, q.st, QUIZ.kind || QUIZ.mode);
+  QUIZ.results.push({q, ok: correct, picked: btn._txt, pickedIdx: idx, mode: "mcq", ms: _ms});
   if(QUIZ.mode === "practice") showFeedback(correct, q);
   $("#btn-next").textContent = (QUIZ.n === QUIZ.qs.length - 1) ? "النتيجة ←" : "التالي ←";
   buildJump();
@@ -415,8 +487,9 @@ function selfGrade(ok){
   if(QUIZ.results.some(r => r.q === q)) return;
   QUIZ.answered++;
   if(ok) QUIZ.score++;
-  recordAnswer(q.__sid, q.__i, ok);
-  QUIZ.results.push({q, ok, picked: "—", pickedIdx: -1, mode: "reveal"});
+  const _ms = QUIZ.qStart ? (Date.now() - QUIZ.qStart) : 0;
+  recordAnswer(q.__sid, q.__i, ok, _ms, q.st, QUIZ.kind || QUIZ.mode);
+  QUIZ.results.push({q, ok, picked: "—", pickedIdx: -1, mode: "reveal", ms: _ms});
   toast(ok ? "أحسنت ✓" : "راجعها لاحقاً");
   buildJump();
 }
@@ -450,13 +523,17 @@ function buildJump(){
   const g = $("#jump-grid");
   const map = {};
   QUIZ.results.forEach(r => { map[QUIZ.qs.indexOf(r.q)] = r.ok ? "ok" : "no"; });
-  g.innerHTML = QUIZ.qs.map((q, i) => {
+  const range = QUIZ.sections ? QUIZ.sections[QUIZ.sIdx] : {start:0, end:QUIZ.qs.length-1};
+  const idxs = [];
+  for(let i = range.start; i <= range.end; i++) idxs.push(i);
+  g.innerHTML = idxs.map(i => {
+    const q = QUIZ.qs[i];
     const cls = ["jump-cell"];
     if(i === QUIZ.n) cls.push("cur");
     else if(map[i] === "ok") cls.push("ok");
     else if(map[i] === "no") cls.push("no");
     if(i !== QUIZ.n && isFav(q.__sid, q.__i)) cls.push("fav");
-    return `<button class="${cls.join(" ")}" onclick="jumpTo(${i})">${toAr(i + 1)}</button>`;
+    return `<button class="${cls.join(" ")}" onclick="jumpTo(${i})">${toAr(i - range.start + 1)}</button>`;
   }).join("");
 }
 function jumpTo(i){
@@ -472,11 +549,39 @@ function nextQuestion(){
   advance();
 }
 function advance(){
+  if(QUIZ.sections){
+    const s = QUIZ.sections[QUIZ.sIdx];
+    if(QUIZ.n >= s.end){
+      const un = QUIZ.qs.filter((q, i) => i >= s.start && i <= s.end
+        && !QUIZ.results.some(r => r.q === q)).length;
+      if(un > 0){ toast(`بقي ${un} سؤالاً في هذا القسم — أجب عنها أو اضغط «إنهاء القسم»`); return; }
+      nextSection(); return;
+    }
+    QUIZ.n++; renderQuestion(); return;
+  }
   if(QUIZ.n >= QUIZ.qs.length - 1){ finishQuiz(); return; }
   QUIZ.n++;
   renderQuestion();
 }
-function prevQuestion(){ if(QUIZ.n > 0){ QUIZ.n--; renderQuestion(); } }
+function prevQuestion(){
+  if(QUIZ.sections){
+    const s = QUIZ.sections[QUIZ.sIdx];
+    if(QUIZ.n > s.start){ QUIZ.n--; renderQuestion(); }
+    else toast("لا يمكن الرجوع للقسم السابق في المحاكي");
+    return;
+  }
+  if(QUIZ.n > 0){ QUIZ.n--; renderQuestion(); }
+}
+function exportStats(){
+  try{
+    const blob = new Blob([JSON.stringify(STATS, null, 1)], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "qudurat-stats-" + todayKey() + ".json";
+    a.click();
+    toast("تم تصدير إحصائياتك");
+  }catch(e){ toast("تعذّر التصدير"); }
+}
 function quitQuiz(){
   if(QUIZ && QUIZ._tmr) clearInterval(QUIZ._tmr);
   if(confirm("إنهاء الجلسة؟ سيُحتسب ما أجبت عنه فقط.")){
@@ -492,6 +597,19 @@ function finishQuiz(early){
   const score = QUIZ.score;
   const pct = Math.round(score / total * 100);
   if(pct > STATS.best) STATS.best = pct;
+  const secs = Math.round((Date.now() - QUIZ.started) / 1000);
+  const byType = {};
+  QUIZ.results.forEach(r => {
+    const k = r.q.t;
+    byType[k] = byType[k] || {s:0, c:0};
+    byType[k].s++; if(r.ok) byType[k].c++;
+  });
+  STATS.history.push({
+    ts: Date.now(), n: QUIZ.results.length, ok: score,
+    mode: QUIZ.kind === "sim" ? "sim" : QUIZ.mode,
+    secs, label: QUIZ.label || "", byType
+  });
+  if(STATS.history.length > 120) STATS.history = STATS.history.slice(-120);
   saveStats();
   const msgs = pct >= 90 ? "ممتاز! مستوى احترافي 🏆" : pct >= 75 ? "رائع! قريب من الكمال 💪" :
                pct >= 50 ? "جيد — واصل التدريب 📈" : "لا بأس، التدريب يصنع الفرق 🌱";
@@ -662,57 +780,494 @@ function quizFromSelection(){
   launchQuiz(shuffle(picked), {mode: SEL.mode || "practice", timer: SEL.timer || 0, order: "seq", count: 0});
 }
 
-/* ───── الإحصائيات ───── */
+/* ═══════════ محاكي اختبار القدرات المحوسب ═══════════ */
+const SIM_PRESETS = {
+  full: {name:"محاكي الاختبار الكامل", desc:"لفظي + كمي كما في الاختبار المحوسب", minutes:50,
+    sections:[
+      {name:"القسم اللفظي", minutes:25,
+       mix:[["تناظر",8],["اكمال",6],["خطأ",4],["قطع",6]]},
+      {name:"القسم الكمي", minutes:25,
+       mix:[["مقارنات",6],["هندسة",6],["جبر",6],["حرفية",6]]}
+    ]},
+  verbal: {name:"محاكاة القسم اللفظي", desc:"٢٤ سؤالاً لفظياً بتوزيع الاختبار", minutes:25,
+    sections:[{name:"القسم اللفظي", minutes:25,
+      mix:[["تناظر",8],["اكمال",6],["خطأ",4],["قطع",6]]}]},
+  quant: {name:"محاكاة القسم الكمي", desc:"٢٤ سؤالاً كمياً بتوزيع الاختبار", minutes:25,
+    sections:[{name:"القسم الكمي", minutes:25,
+      mix:[["مقارنات",6],["هندسة",6],["جبر",6],["حرفية",6]]}]},
+  short: {name:"محاكاة سريعة", desc:"١٢ سؤالاً موزعة — للتدريب السريع", minutes:12,
+    sections:[{name:"قسم مختلط", minutes:12,
+      mix:[["تناظر",3],["اكمال",2],["خطأ",1],["قطع",2],["مقارنات",2],["كمي",2]]}]}
+};
+const QUANT_SUBTYPES = {
+  "مقارنات": ["المقارنات"],
+  "هندسة": ["الهندسة"],
+  "جبر": ["الجبر"],
+  "حرفية": ["المقالية", "الإحصاء"]
+};
+
+function simPool(all){
+  // يرجّع دالة سحب عشوائي حسب النوع/النوع الفرعي
+  const byType = {}, bySub = {};
+  all.forEach(q => {
+    (byType[q.t] = byType[q.t] || []).push(q);
+    if(q.st) (bySub[q.st] = bySub[q.st] || []).push(q);
+  });
+  return {byType, bySub};
+}
+function pickSimQuestions(presetKey, all){
+  const preset = SIM_PRESETS[presetKey];
+  const {byType, bySub} = simPool(all);
+  const used = new Set();
+  const sections = [];
+  preset.sections.forEach(sec => {
+    const picked = [];
+    sec.mix.forEach(([kind, cnt]) => {
+      // توزيع عشوائي ±1 مع الحفاظ على المجموع تقريباً
+      const jitter = cnt > 2 ? (Math.floor(Math.random() * 3) - 1) : 0;
+      const want = Math.max(1, cnt + jitter);
+      let source;
+      if(QUANT_SUBTYPES[kind]) source = QUANT_SUBTYPES[kind].flatMap(s => bySub[s] || []);
+      else source = byType[kind] || [];
+      source = source.filter(q => !used.has(q.__sid + ":" + q.__i));
+      shuffle(source).slice(0, want).forEach(q => {
+        used.add(q.__sid + ":" + q.__i);
+        picked.push(q);
+      });
+    });
+    sections.push({
+      name: sec.name, minutes: sec.minutes,
+      qs: shuffle(picked)
+    });
+  });
+  return sections;
+}
+
+let SIM = {preset:"full", running:false};
+function goExam(){ show("screen-exam"); renderExam(); }
+function renderExam(){
+  const box = $("#exam-presets");
+  if(!box) return;
+  box.innerHTML = Object.entries(SIM_PRESETS).map(([k, p]) => {
+    const total = p.sections.reduce((a, s) => a + s.mix.reduce((x, [, c]) => x + c, 0), 0);
+    return `<button class="${SIM.preset === k ? "on" : ""}" onclick="SIM.preset='${k}';renderExam()">
+      <b>${p.name}</b><br><small>${p.desc}</small><br>
+      <small>${toAr(total)} سؤال • ${toAr(p.minutes)} دقيقة • ${toAr(p.sections.length)} أقسام</small></button>`;
+  }).join("");
+  const p = SIM_PRESETS[SIM.preset];
+  $("#exam-summary").innerHTML = `
+    <div class="exam-line"><span>الأقسام</span><b>${p.sections.map(s => s.name).join(" ← ")}</b></div>
+    ${p.sections.map(s => `<div class="exam-line"><span>${s.name}</span>
+      <b>${s.mix.map(([k, c]) => `${k} ${toAr(c)}`).join(" • ")} • ${toAr(s.minutes)} د</b></div>`).join("")}
+    <div class="exam-note">🔒 كما في الاختبار الحقيقي: لا رجوع للقسم السابق، ولا تظهر الإجابة أثناء الاختبار،
+    ولكل قسم مؤقّته الخاص. تظهر النتيجة التفصيلية في النهاية.</div>`;
+}
+function startSim(){
+  loadAllBanks(() => {
+    const all = collectPool(QMETA.banks.map(b => b.sid), [], "all");
+    if(all.length < 20){ toast("لا توجد أسئلة كافية"); return; }
+    const sections = pickSimQuestions(SIM.preset, all);
+    const flat = [];
+    const ranges = [];
+    sections.forEach((s, i) => {
+      const st = flat.length;
+      s.qs.forEach(q => { q.__sec = i; flat.push(q); });
+      ranges.push({start: st, end: flat.length - 1, name: s.name, minutes: s.minutes});
+    });
+    if(!flat.length){ toast("تعذّر بناء الاختبار"); return; }
+    QUIZ = {
+      qs: flat, n: 0, score: 0, answered: 0,
+      mode: "exam", kind: "sim", timer: 0, tleft: 0,
+      results: [], started: Date.now(), passages: {},
+      sections: ranges, sIdx: 0, label: SIM_PRESETS[SIM.preset].name,
+      qStart: Date.now()
+    };
+    QMETA.banks.forEach(b => Object.assign(QUIZ.passages, (DATA[b.sid] || {}).passages || {}));
+    $("#quiz-total").textContent = toAr(flat.length);
+    $("#quiz-timer").hidden = false;
+    startSectionTimer();
+    show("screen-quiz");
+    renderQuestion();
+  });
+}
+function startSectionTimer(){
+  clearInterval(QUIZ._tmr);
+  const sec = QUIZ.sections[QUIZ.sIdx];
+  QUIZ.tleft = sec.minutes * 60;
+  const upd = () => {
+    const m = String(Math.floor(Math.max(0, QUIZ.tleft) / 60)).padStart(2, "0");
+    const s = String(Math.max(0, QUIZ.tleft) % 60).padStart(2, "0");
+    $("#timer-text").textContent = m + ":" + s;
+    $("#quiz-timer").classList.toggle("low", QUIZ.tleft <= 30);
+  };
+  upd();
+  QUIZ._tmr = setInterval(() => {
+    QUIZ.tleft--; upd();
+    if(QUIZ.tleft <= 0){
+      clearInterval(QUIZ._tmr);
+      toast("انتهى وقت " + sec.name);
+      nextSection();
+    }
+  }, 1000);
+}
+function sectionOf(i){
+  const r = QUIZ.sections || [];
+  for(let k = 0; k < r.length; k++) if(i >= r[k].start && i <= r[k].end) return k;
+  return 0;
+}
+function nextSection(){
+  if(!QUIZ || !QUIZ.sections) return;
+  const unanswered = QUIZ.qs.filter((q, i) => i >= QUIZ.sections[QUIZ.sIdx].start
+    && i <= QUIZ.sections[QUIZ.sIdx].end && !QUIZ.results.some(r => r.q === q)).length;
+  if(unanswered > 0 && QUIZ.tleft > 0){
+    if(!confirm(`بقي ${unanswered} سؤالاً بلا إجابة في ${QUIZ.sections[QUIZ.sIdx].name}.\nالانتقال للقسم التالي نهائي ولا يمكن الرجوع — متابعة؟`)) return;
+  }
+  if(QUIZ.sIdx >= QUIZ.sections.length - 1){ finishQuiz(); return; }
+  QUIZ.sIdx++;
+  QUIZ.n = QUIZ.sections[QUIZ.sIdx].start;
+  startSectionTimer();
+  renderQuestion();
+  toast("بدأ " + QUIZ.sections[QUIZ.sIdx].name);
+}
+
+/* ═══════════ الإحصائيات المتقدّمة ═══════════ */
+let STAB = "overview";
+function setTab(k){ STAB = k; renderStats(); }
+
+function typeStatsRows(){
+  return Object.keys(QMETA.types).map(t => {
+    const st = STATS.types[t] || {s:0, c:0, ms:0};
+    const acc = st.s ? Math.round(st.c / st.s * 100) : null;
+    const total = QMETA.types[t] || 0;
+    const done = Object.keys((STATS.banks && {})).length; // placeholder
+    const avg = st.s && st.ms ? Math.round(st.ms / st.s / 1000) : 0;
+    return {key:t, label:typeLabel(t), icon:TYPE_ICONS[t] || "❓",
+            s:st.s, c:st.c, w:st.s - st.c, acc, total, avg, cov: total ? Math.round(st.s / total * 100) : 0};
+  }).sort((a, b) => (a.acc === null ? 101 : a.acc) - (b.acc === null ? 101 : b.acc));
+}
+function subtypeStatsRows(){
+  return Object.entries(STATS.subtypes).map(([k, v]) => ({
+    key:k, label:k, icon:"🎯", s:v.s, c:v.c, w:v.s - v.c,
+    acc: v.s ? Math.round(v.c / v.s * 100) : null,
+    avg: v.s && v.ms ? Math.round(v.ms / v.s / 1000) : 0
+  })).filter(r => r.s >= 2).sort((a, b) => a.acc - b.acc);
+}
+function strengthLabel(acc){
+  if(acc === null) return {t:"لم يُجرَّب", c:"#8ba0bd", ic:"○"};
+  if(acc >= 85) return {t:"نقطة قوة", c:"#34d399", ic:"💪"};
+  if(acc >= 70) return {t:"جيد", c:"#38bdf8", ic:"👍"};
+  if(acc >= 50) return {t:"يحتاج تدريباً", c:"#fbbf24", ic:"⚠️"};
+  return {t:"نقطة ضعف", c:"#f87171", ic:"🔴"};
+}
+function mistakeList(){
+  const out = [];
+  QMETA.banks.forEach(b => {
+    const w = STATS.wrong[b.sid];
+    if(!w || !DATA[b.sid]) return;
+    Object.keys(w).forEach(i => {
+      const q = DATA[b.sid].questions[+i];
+      if(q) out.push(Object.assign({__sid:b.sid, __i:+i}, q));
+    });
+  });
+  return out;
+}
+function favList(){
+  const out = [];
+  QMETA.banks.forEach(b => {
+    const f = STATS.fav[b.sid];
+    if(!f || !DATA[b.sid]) return;
+    Object.keys(f).forEach(i => {
+      const q = DATA[b.sid].questions[+i];
+      if(q) out.push(Object.assign({__sid:b.sid, __i:+i}, q));
+    });
+  });
+  return out;
+}
+
 function renderStats(){
   const acc = STATS.solved ? Math.round(STATS.correct / STATS.solved * 100) : 0;
-  const daysArr = [];
-  for(let i = 13; i >= 0; i--){
-    const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
-    daysArr.push({d, n: STATS.days[d] || 0});
+  const rows = typeStatsRows();
+  const tried = rows.filter(r => r.acc !== null);
+  const weakest = tried.slice(0, 3);
+  const strongest = tried.slice().reverse().slice(0, 3);
+  const wrongQs = mistakeList();
+  const favs = favList();
+
+  // ── شريط التبويبات
+  const TABS = [
+    ["overview", "نظرة عامة"], ["strength", "نقاط القوة والضعف"], ["types", "الأنواع"],
+    ["banks", "البنوك"], ["mistakes", `أخطائي (${toAr(wrongQs.length)})`],
+    ["history", "سجل الجلسات"], ["favs", `المفضلة (${toAr(favs.length)})`]
+  ];
+  $("#stats-tabs").innerHTML = TABS.map(([k, lbl]) =>
+    `<button class="tab ${STAB === k ? "on" : ""}" onclick="setTab('${k}')">${lbl}</button>`).join("");
+
+  const body = $("#stats-body");
+  if(STAB === "overview"){
+    const doneBanks = QMETA.banks.filter(b => {
+      const bs = STATS.banks[b.sid];
+      return bs && Object.keys(bs.a).length >= b.count;
+    }).length;
+    const avgSec = STATS.solved && STATS.totalMs ? Math.round(STATS.totalMs / STATS.solved / 1000) : 0;
+    const totalH = Math.floor((STATS.totalMs || 0) / 3600000);
+    const totalM = Math.round(((STATS.totalMs || 0) % 3600000) / 60000);
+    const daysArr = [];
+    for(let i = 29; i >= 0; i--){
+      const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
+      daysArr.push({d, n: STATS.days[d] || 0});
+    }
+    const maxN = Math.max(1, ...daysArr.map(x => x.n));
+    const recent = STATS.history.slice(-10);
+    const trend = recent.length >= 2
+      ? Math.round(recent.slice(-5).reduce((a, h) => a + h.ok / Math.max(1, h.n), 0) / Math.min(5, recent.length) * 100) -
+        Math.round(recent.slice(0, 5).reduce((a, h) => a + h.ok / Math.max(1, h.n), 0) / Math.min(5, recent.length) * 100)
+      : 0;
+    body.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-box"><b>${toAr(STATS.solved)}</b><span>سؤال حللته</span></div>
+        <div class="stat-box"><b>${toAr(acc)}٪</b><span>نسبة الإتقان</span></div>
+        <div class="stat-box"><b>${toAr(STATS.correct)}</b><span>إجابة صحيحة</span></div>
+        <div class="stat-box"><b>${toAr(STATS.solved - STATS.correct)}</b><span>إجابة خاطئة</span></div>
+        <div class="stat-box"><b>${toAr(doneBanks)}/${toAr(QMETA.banks.length)}</b><span>أقسام أكملتها</span></div>
+        <div class="stat-box"><b>${toAr(STATS.sessions)}</b><span>جلسات تدريب</span></div>
+        <div class="stat-box"><b>${toAr(STATS.streak)} 🔥</b><span>أيام متتالية</span></div>
+        <div class="stat-box"><b>${toAr(STATS.best)}٪</b><span>أفضل نتيجة</span></div>
+        <div class="stat-box"><b>${toAr(avgSec)}ث</b><span>متوسط زمن السؤال</span></div>
+        <div class="stat-box"><b>${toAr(totalH)}س ${toAr(totalM)}د</b><span>إجمالي وقت التدريب</span></div>
+        <div class="stat-box"><b>${toAr(favs.length)}</b><span>⭐ مفضلات</span></div>
+        <div class="stat-box"><b>${trend >= 0 ? "+" : ""}${toAr(trend)}٪</b><span>${trend >= 0 ? "تحسّن 📈" : "تراجع 📉"}</span></div>
+      </div>
+      <div class="stats-section">
+        <h3>📅 نشاطك آخر ٣٠ يوماً</h3>
+        <div class="chart" id="chart-days">${daysArr.map(x =>
+          `<div class="bar-wrap"><div class="bar" style="height:${Math.max(2, x.n / maxN * 100)}%" title="${x.n}"></div>
+           <div class="bar-label">${x.d.slice(8)}</div></div>`).join("")}</div>
+      </div>
+      ${recent.length ? `<div class="stats-section"><h3>📈 أداؤك في آخر الجلسات</h3>
+        ${recent.map(h => {
+          const p = Math.round(h.ok / Math.max(1, h.n) * 100);
+          return `<div class="sess-row">
+            <span class="sr-date">${new Date(h.ts).toLocaleDateString("ar", {month:"short", day:"numeric"})}</span>
+            <span class="sr-mode">${h.mode === "sim" ? "محاكي" : h.mode === "exam" ? "اختبار" : "تدريب"}</span>
+            <div class="sr-bar"><div style="width:${p}%;background:${p >= 75 ? "var(--ok)" : p >= 50 ? "var(--accent)" : "var(--bad)"}"></div></div>
+            <span class="sr-num">${toAr(p)}٪ (${toAr(h.ok)}/${toAr(h.n)})</span>
+          </div>`;
+        }).join("")}</div>` : ""}`;
   }
-  const maxN = Math.max(1, ...daysArr.map(x => x.n));
-  const banksDone = QMETA.banks.filter(b => {
-    const bs = STATS.banks[b.sid];
-    return bs && Object.keys(bs.a).length >= b.count;
-  }).length;
-  const favN = Object.values(STATS.fav).reduce((a, o) => a + Object.keys(o).length, 0);
-  const wrongN = Object.values(STATS.wrong).reduce((a, o) => a + Object.keys(o).length, 0);
-  $("#stats-grid").innerHTML = `
-    <div class="stat-box"><b>${toAr(STATS.solved)}</b><span>سؤال حللته</span></div>
-    <div class="stat-box"><b>${toAr(acc)}٪</b><span>نسبة الإتقان</span></div>
-    <div class="stat-box"><b>${toAr(banksDone)}/${toAr(QMETA.banks.length)}</b><span>أقسام أكملتها</span></div>
-    <div class="stat-box"><b>${toAr(favN)}</b><span>⭐ مفضلات</span></div>
-    <div class="stat-box"><b>${toAr(wrongN)}</b><span>تحتاج مراجعة</span></div>
-    <div class="stat-box"><b>${toAr(STATS.sessions)}</b><span>جلسات</span></div>
-    <div class="stat-box"><b>${toAr(STATS.streak)} 🔥</b><span>أيام متتالية</span></div>
-    <div class="stat-box"><b>${toAr(STATS.best)}٪</b><span>أفضل نتيجة</span></div>`;
-  $("#chart-days").innerHTML = daysArr.map(x =>
-    `<div class="bar-wrap"><div class="bar" style="height:${Math.max(3, x.n / maxN * 100)}%" title="${x.n}"></div><div class="bar-label">${x.d.slice(8)}</div></div>`).join("");
-  $("#stats-banks").innerHTML = QMETA.banks.map(b => {
-    const bs = STATS.banks[b.sid] || {a:{}};
-    const done = Object.keys(bs.a).length;
-    const pct = Math.min(100, done / b.count * 100);
-    const complete = done >= b.count;
-    return `<div class="bank-progress ${complete ? "done" : ""}">
-      <h4><span>${b.label}</span><small>${toAr(done)}/${toAr(b.count)} • ${toAr(Math.round(pct))}٪</small></h4>
-      <div class="bp-track"><div class="bp-fill" style="width:${pct}%"></div></div>
-      ${complete ? '<div class="bp-done">✓ أكملت هذا القسم بالكامل</div>' : ""}
-    </div>`;
-  }).join("");
-  $("#stats-types").innerHTML = Object.entries(QMETA.types).map(([t, c]) => {
-    const st = STATS.types[t] || {s:0, c:0};
-    const pct = c ? Math.round(st.s / c * 100) : 0;
-    return `<div class="type-row">
-      <div class="tr-name">${TYPE_ICONS[t] || ""} ${typeLabel(t)}</div>
-      <div class="tr-bar"><div style="width:${pct}%"></div></div>
-      <div class="tr-num">${toAr(st.s)}/${toAr(c)} • صواب ${toAr(st.s ? Math.round(st.c / st.s * 100) : 0)}٪</div>
-    </div>`;
-  }).join("");
+  else if(STAB === "strength"){
+    if(!tried.length){ body.innerHTML = emptyStats(); return; }
+    body.innerHTML = `
+      <div class="stats-section">
+        <h3>💪 أبرز نقاط قوتك</h3>
+        <div class="ws-grid">${strongest.map(r => {
+          const L = strengthLabel(r.acc);
+          return `<div class="ws-card" style="border-color:${L.c}">
+            <div class="ws-head">${r.icon} ${r.label}</div>
+            <div class="ws-acc" style="color:${L.c}">${toAr(r.acc)}٪</div>
+            <div class="ws-sub">${toAr(r.c)} صحيحة من ${toAr(r.s)} • ${L.ic} ${L.t}</div>
+          </div>`;
+        }).join("")}</div>
+      </div>
+      <div class="stats-section">
+        <h3>🔴 أكثر ما تخطئ فيه — ركّز هنا</h3>
+        <div class="ws-grid">${weakest.map(r => {
+          const L = strengthLabel(r.acc);
+          return `<div class="ws-card" style="border-color:${L.c}">
+            <div class="ws-head">${r.icon} ${r.label}</div>
+            <div class="ws-acc" style="color:${L.c}">${toAr(r.acc)}٪</div>
+            <div class="ws-sub">${toAr(r.w)} خطأ من ${toAr(r.s)} • ${L.ic} ${L.t}</div>
+            <button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="practiceType('${r.key}')">تدرّب عليه الآن</button>
+          </div>`;
+        }).join("")}</div>
+      </div>
+      <div class="stats-section">
+        <h3>🎯 ترتيب كل الأنواع حسب إتقانك</h3>
+        ${typeStatsRows().map(r => {
+          const L = strengthLabel(r.acc);
+          return `<div class="type-row">
+            <div class="tr-name">${r.icon} ${r.label}</div>
+            <div class="tr-bar"><div style="width:${r.acc || 0}%;background:${L.c}"></div></div>
+            <div class="tr-num">${r.acc === null ? "—" : toAr(r.acc) + "٪"} • ${L.ic} ${L.t}</div>
+          </div>`;
+        }).join("")}
+      </div>
+      ${subtypeStatsRows().length ? `<div class="stats-section">
+        <h3>📐 تفصيل الأقسام الكمية (جبر، هندسة…)</h3>
+        ${subtypeStatsRows().map(r => {
+          const L = strengthLabel(r.acc);
+          return `<div class="type-row">
+            <div class="tr-name">${r.label}</div>
+            <div class="tr-bar"><div style="width:${r.acc}%;background:${L.c}"></div></div>
+            <div class="tr-num">${toAr(r.acc)}٪ • ${toAr(r.c)}/${toAr(r.s)}</div>
+          </div>`;
+        }).join("")}</div>` : ""}`;
+  }
+  else if(STAB === "types"){
+    body.innerHTML = `
+      <div class="stats-section">
+        <h3>🧠 تفصيل كامل حسب نوع السؤال</h3>
+        <table class="stats-table">
+          <tr><th>النوع</th><th>حللت</th><th>صحيحة</th><th>خاطئة</th><th>الإتقان</th>
+              <th>متوسط الزمن</th><th>التغطية</th><th>التقييم</th><th></th></tr>
+          ${typeStatsRows().map(r => {
+            const L = strengthLabel(r.acc);
+            return `<tr>
+              <td class="r">${r.icon} ${r.label}</td>
+              <td>${toAr(r.s)}</td><td>${toAr(r.c)}</td><td>${toAr(r.w)}</td>
+              <td style="color:${L.c};font-weight:800">${r.acc === null ? "—" : toAr(r.acc) + "٪"}</td>
+              <td>${r.avg ? toAr(r.avg) + "ث" : "—"}</td>
+              <td>${toAr(r.cov)}٪ من ${toAr(r.total)}</td>
+              <td style="color:${L.c}">${L.ic} ${L.t}</td>
+              <td><button class="btn btn-ghost btn-sm" onclick="practiceType('${r.key}')">تدريب</button></td>
+            </tr>`;
+          }).join("")}
+        </table>
+      </div>
+      ${subtypeStatsRows().length ? `<div class="stats-section">
+        <h3>📐 الأنواع الفرعية (الكمي)</h3>
+        <table class="stats-table">
+          <tr><th>القسم</th><th>حللت</th><th>صحيحة</th><th>خاطئة</th><th>الإتقان</th><th>متوسط الزمن</th></tr>
+          ${subtypeStatsRows().map(r => {
+            const L = strengthLabel(r.acc);
+            return `<tr><td class="r">${r.label}</td><td>${toAr(r.s)}</td><td>${toAr(r.c)}</td>
+              <td>${toAr(r.w)}</td><td style="color:${L.c};font-weight:800">${toAr(r.acc)}٪</td>
+              <td>${r.avg ? toAr(r.avg) + "ث" : "—"}</td></tr>`;
+          }).join("")}
+        </table></div>` : ""}`;
+  }
+  else if(STAB === "banks"){
+    body.innerHTML = `<div class="stats-section"><h3>📚 تقدمك وأداؤك في كل بنك</h3>
+      ${QMETA.banks.map(b => {
+        const bs = STATS.banks[b.sid] || {a:{}};
+        const done = Object.keys(bs.a).length;
+        const pct = Math.min(100, done / b.count * 100);
+        const complete = done >= b.count;
+        const ba = STATS.bankAcc[b.sid] || {s:0, c:0};
+        const accB = ba.s ? Math.round(ba.c / ba.s * 100) : null;
+        const L = strengthLabel(accB);
+        return `<div class="bank-progress ${complete ? "done" : ""}">
+          <h4><span>${b.label}</span>
+            <small>${toAr(done)}/${toAr(b.count)} • ${toAr(Math.round(pct))}٪ إنجاز</small></h4>
+          <div class="bp-track"><div class="bp-fill" style="width:${pct}%"></div></div>
+          <div class="bp-meta">
+            <span>الإتقان: <b style="color:${L.c}">${accB === null ? "—" : toAr(accB) + "٪"}</b></span>
+            <span>صحيحة ${toAr(ba.c)} • خاطئة ${toAr(ba.s - ba.c)}</span>
+            <span>${L.ic} ${L.t}</span>
+          </div>
+          ${complete ? '<div class="bp-done">✓ أكملت هذا البنك بالكامل</div>' : ""}
+          <div style="margin-top:8px"><button class="btn btn-ghost btn-sm"
+            onclick="SEL.banks=['${b.sid}'];goSetup()">تدرّب عليه</button></div>
+        </div>`;
+      }).join("")}</div>`;
+  }
+  else if(STAB === "mistakes"){
+    if(!wrongQs.length){ body.innerHTML = emptyStats("🎉 لا توجد أخطاء مسجّلة — أداء ممتاز!"); return; }
+    const byType = {};
+    wrongQs.forEach(q => { byType[q.t] = (byType[q.t] || 0) + 1; });
+    const sorted = Object.entries(byType).sort((a, b) => b[1] - a[1]);
+    body.innerHTML = `
+      <div class="stats-section">
+        <h3>📊 توزيع أخطائك</h3>
+        <div class="chart" style="height:auto;flex-wrap:wrap;gap:12px;padding:18px">
+          ${sorted.map(([t, n]) => `<div style="flex:1;min-width:110px;text-align:center">
+            <div style="font-size:22px;font-weight:800;color:var(--bad)">${toAr(n)}</div>
+            <div style="font-size:12.5px;color:var(--muted)">${TYPE_ICONS[t] || ""} ${typeLabel(t)}</div></div>`).join("")}
+        </div>
+        <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-primary" onclick="retryAllWrong()">🔁 تدرّب على كل أخطائي (${toAr(wrongQs.length)})</button>
+        </div>
+      </div>
+      <div class="stats-section">
+        <h3>📝 الأسئلة التي أخطأت فيها — مع الإجابة والشرح</h3>
+        ${wrongQs.slice(0, 120).map(q => {
+          const opts = q.o ? Object.entries(q.o).filter(([, v]) => v)
+            .map(([k, v]) => `<span class="qi-opt ${k === q.a ? "ok" : ""}">${k}) ${v}</span>`).join("") : "";
+          return `<div class="q-item">
+            <div class="qi-meta">
+              <span class="q-type">${TYPE_ICONS[q.t] || ""} ${typeLabel(q.t)}</span>
+              ${q.st ? `<span class="q-sub">${q.st}</span>` : ""}
+              <span>${bankLabel(q.__sid)}</span>
+            </div>
+            <div class="qi-stem">${q.s}</div>
+            ${opts ? `<div class="qi-opts">${opts}</div>` : ""}
+            ${q.e ? `<div class="qi-expl">💡 ${q.e.slice(0, 200)}</div>` : ""}
+            <div style="margin-top:8px;display:flex;gap:6px">
+              <button class="btn btn-ghost btn-sm" onclick="quizSingle('${q.__sid}',${q.__i})">▶ أعد المحاولة</button>
+              <button class="btn btn-ghost btn-sm" onclick="favBrowse('${q.__sid}',${q.__i});setTab('mistakes')">☆ مفضلة</button>
+            </div>
+          </div>`;
+        }).join("")}
+        ${wrongQs.length > 120 ? `<div class="browse-count" style="text-align:center;margin-top:12px">
+          تُعرض أول ١٢٠ من ${toAr(wrongQs.length)} — تدرّب لتقليلها</div>` : ""}
+      </div>`;
+  }
+  else if(STAB === "history"){
+    const h = STATS.history.slice().reverse();
+    if(!h.length){ body.innerHTML = emptyStats("لا يوجد سجل جلسات بعد"); return; }
+    body.innerHTML = `<div class="stats-section"><h3>🕘 سجل جلساتك (${toAr(h.length)})</h3>
+      <table class="stats-table">
+        <tr><th>التاريخ</th><th>الوضع</th><th>الأسئلة</th><th>صحيحة</th><th>النتيجة</th><th>الزمن</th><th>أبرز الأنواع</th></tr>
+        ${h.map(x => {
+          const p = Math.round(x.ok / Math.max(1, x.n) * 100);
+          const L = strengthLabel(p);
+          const top = Object.entries(x.byType || {}).sort((a, b) => b[1].s - a[1].s).slice(0, 3)
+            .map(([k, v]) => `${TYPE_ICONS[k] || ""}${typeLabel(k)} ${toAr(v.s)}`).join(" • ");
+          return `<tr>
+            <td>${new Date(x.ts).toLocaleString("ar", {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"})}</td>
+            <td>${x.mode === "sim" ? "🎯 محاكي" : x.mode === "exam" ? "📝 اختبار" : "💪 تدريب"}</td>
+            <td>${toAr(x.n)}</td><td>${toAr(x.ok)}</td>
+            <td style="color:${L.c};font-weight:800">${toAr(p)}٪</td>
+            <td>${Math.floor(x.secs / 60)}د ${toAr(x.secs % 60)}ث</td>
+            <td style="font-size:12px;color:var(--muted)">${top}</td>
+          </tr>`;
+        }).join("")}
+      </table></div>`;
+  }
+  else if(STAB === "favs"){
+    if(!favs.length){ body.innerHTML = emptyStats("لم تُضف أي سؤال للمفضلة بعد — اضغط ☆ على أي سؤال"); return; }
+    body.innerHTML = `<div class="stats-section">
+      <h3>⭐ مفضلاتك (${toAr(favs.length)})</h3>
+      <div style="margin-bottom:12px"><button class="btn btn-primary" onclick="retryFavs()">اختبر مفضلاتي</button></div>
+      ${favs.map(q => {
+        const opts = q.o ? Object.entries(q.o).filter(([, v]) => v)
+          .map(([k, v]) => `<span class="qi-opt ${k === q.a ? "ok" : ""}">${k}) ${v}</span>`).join("") : "";
+        return `<div class="q-item">
+          <div class="qi-meta"><span class="q-type">${TYPE_ICONS[q.t] || ""} ${typeLabel(q.t)}</span>
+            ${q.st ? `<span class="q-sub">${q.st}</span>` : ""}<span>${bankLabel(q.__sid)}</span></div>
+          <div class="qi-stem">${q.s}</div>
+          ${opts ? `<div class="qi-opts">${opts}</div>` : ""}
+          ${q.e ? `<div class="qi-expl">💡 ${q.e.slice(0, 200)}</div>` : ""}
+          <div style="margin-top:8px;display:flex;gap:6px">
+            <button class="btn btn-ghost btn-sm" onclick="quizSingle('${q.__sid}',${q.__i})">▶ اختبر</button>
+            <button class="btn btn-ghost btn-sm" onclick="favBrowse('${q.__sid}',${q.__i});setTab('favs')">★ إزالة</button>
+          </div>
+        </div>`;
+      }).join("")}</div>`;
+  }
 }
-function resetStats(){
-  if(confirm("سيتم مسح كل إحصائياتك ومفضلاتك نهائياً. متأكد؟")){
-    STATS = freshStats(); saveStats(); renderStats(); toast("تم التصفير");
-  }
+function emptyStats(msg){
+  return `<div class="stats-section" style="text-align:center;padding:50px 20px">
+    <div style="font-size:44px;margin-bottom:10px">📊</div>
+    <div style="font-size:16px;color:var(--muted)">${msg || "لا توجد بيانات كافية بعد — ابدأ التدريب لتظهر إحصائياتك"}</div>
+    <button class="btn btn-primary" style="margin-top:18px" onclick="goSetup()">ابدأ التدريب</button>
+  </div>`;
+}
+function practiceType(t){
+  SEL.banks = QMETA.banks.map(b => b.sid);
+  SEL.types = [t];
+  SEL.source = "wrong";
+  goSetup();
+  toast("اخترت: " + typeLabel(t) + " من أخطائك — اضغط ابدأ");
+}
+function retryAllWrong(){
+  const w = mistakeList();
+  if(!w.length){ toast("لا توجد أخطاء 🎉"); return; }
+  launchQuiz(shuffle(w), {mode:"practice", timer:0, order:"seq", count:0, label:"مراجعة أخطائي"});
+}
+function retryFavs(){
+  const f = favList();
+  if(!f.length){ toast("لا مفضلات"); return; }
+  launchQuiz(shuffle(f), {mode:"practice", timer:0, order:"seq", count:0, label:"مفضللاتي"});
 }
 
 /* ───── لوحة المفاتيح ───── */
@@ -731,4 +1286,5 @@ document.addEventListener("keydown", e => {
 
 /* ───── الإقلاع ───── */
 window.QDATA = window.QDATA || {};
-renderHome();
+if(window.location && window.location.hash) routeFromHash();
+else renderHome();

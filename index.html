@@ -19,7 +19,8 @@
       <h1>منصة التدريب الشاملة<br><span>على اختبار القدرات العامة</span></h1>
       <p class="hero-sub">آلاف الأسئلة الحقيقية من أقوى البنوك • أربع خيارات دائماً كما في الاختبار • خلط ذكي • شرح بسيط ومفصل • تحكم كامل في اختيارك</p>
       <div class="hero-actions">
-        <button class="btn btn-primary btn-lg" onclick="goSetup()">🚀 ابدأ اختباراً</button>
+        <button class="btn btn-accent btn-lg" onclick="goExam()">🎯 محاكي الاختبار المحوسب</button>
+        <button class="btn btn-primary btn-lg" onclick="goSetup()">🚀 اختبار مخصص</button>
         <button class="btn btn-ghost btn-lg" onclick="goBrowse()">🔍 تصفّح كل الأسئلة</button>
         <button class="btn btn-ghost btn-lg" onclick="goStats()">📊 إحصائياتي</button>
       </div>
@@ -28,6 +29,16 @@
   </header>
 
   <main class="container">
+    <section class="section">
+      <div class="promo-card">
+        <div class="promo-txt">
+          <h3>🎯 محاكي اختبار القدرات المحوسب</h3>
+          <p>أقسام مركّبة عشوائياً بنفس توزيع الاختبار الرسمي (لفظي ٢٤ + كمي ٢٤)، لكل قسم مؤقّته الخاص،
+             بلا رجوع للقسم السابق وبلا إظهار الإجابة — ثم نتيجة تفصيلية لكل قسم ونوع.</p>
+        </div>
+        <button class="btn btn-accent btn-lg" onclick="goExam()">ابدأ المحاكاة</button>
+      </div>
+    </section>
     <section class="section">
       <h2 class="section-title">📚 البنوك والتجميعات</h2>
       <p class="section-sub">اضغط أي بنك لتبدأ منه • ومن الإعداد يمكنك دمج عدة بنوك معاً</p>
@@ -44,6 +55,27 @@
       <h2 class="section-title">📊 لمحة عن تقدّمك</h2>
       <div class="mini-stats" id="mini-stats"></div>
     </section>
+  </main>
+</div>
+
+<!-- ═══════════ محاكي الاختبار ═══════════ -->
+<div id="screen-exam" class="screen">
+  <header class="topbar">
+    <button class="btn btn-ghost btn-sm" onclick="goHome()">← الرئيسية</button>
+    <div class="topbar-title">🎯 محاكي الاختبار المحوسب</div>
+  </header>
+  <main class="container narrow">
+    <div class="setup-card">
+      <h3>١ • اختر نمط المحاكاة</h3>
+      <div class="choose-grid" id="exam-presets"></div>
+    </div>
+    <div class="setup-card">
+      <h3>٢ • مكوّنات اختبارك</h3>
+      <div id="exam-summary"></div>
+    </div>
+    <div class="setup-actions">
+      <button class="btn btn-accent btn-lg btn-block" onclick="startSim()">🎯 ابدأ المحاكاة الآن</button>
+    </div>
   </main>
 </div>
 
@@ -130,6 +162,7 @@
   </header>
 
   <main class="container narrow">
+    <div class="sec-banner" id="sec-banner" hidden></div>
     <div class="jump-panel" id="jump-panel" hidden>
       <div style="font-size:14px;font-weight:700;color:#dceaf7">🗺️ خريطة الأسئلة — اضغط أي رقم للانتقال إليه مباشرة</div>
       <div class="jump-grid" id="jump-grid"></div>
@@ -137,6 +170,7 @@
     <div class="qcard" id="qcard"></div>
     <div class="quiz-nav">
       <button class="btn btn-ghost" id="btn-prev" onclick="prevQuestion()">→ السابق</button>
+      <button class="btn btn-ghost" id="btn-secnext" onclick="nextSection()" hidden>⏭ إنهاء القسم والانتقال</button>
       <button class="btn btn-primary btn-lg" id="btn-next" onclick="nextQuestion()">التالي ←</button>
     </div>
   </main>
@@ -208,23 +242,13 @@
 <div id="screen-stats" class="screen">
   <header class="topbar">
     <button class="btn btn-ghost btn-sm" onclick="goHome()">← الرئيسية</button>
-    <div class="topbar-title">لوحة الإحصائيات</div>
+    <div class="topbar-title">📊 لوحة الإحصائيات</div>
+    <button class="btn btn-ghost btn-sm" onclick="exportStats()" title="تصدير نسخة من إحصائياتك">⬇ تصدير</button>
     <button class="btn btn-danger btn-sm" onclick="resetStats()">تصفير</button>
   </header>
   <main class="container">
-    <div class="stats-grid" id="stats-grid"></div>
-    <div class="stats-section">
-      <h3>📅 نشاطك آخر ١٤ يوماً</h3>
-      <div class="chart" id="chart-days"></div>
-    </div>
-    <div class="stats-section">
-      <h3>📚 تقدمك في البنوك <span class="hint">كم سؤال حللت وكم قسم أكملت</span></h3>
-      <div id="stats-banks"></div>
-    </div>
-    <div class="stats-section">
-      <h3>🧠 حسب نوع السؤال</h3>
-      <div id="stats-types"></div>
-    </div>
+    <div class="stats-tabs" id="stats-tabs"></div>
+    <div id="stats-body"></div>
   </main>
 </div>
 
