@@ -624,14 +624,37 @@ function finishQuiz(early){
       <div><b>${toAr(QUIZ.qs.length)}</b><span>إجمالي الأسئلة</span></div>
       <div><b>${toAr(Math.round((Date.now() - QUIZ.started) / 1000))}ث</b><span>الزمن</span></div>
     </div>`;
-  show("screen-result");
-  $("#review-list").innerHTML = "";
+  // ── تفصيل الأقسام للمحاكي
+  if(QUIZ.sections){
+    const rows = QUIZ.sections.map((s, i) => {
+      const rs = QUIZ.results.filter(r => {
+        const k = QUIZ.qs.indexOf(r.q);
+        return k >= s.start && k <= s.end;
+      });
+      const ok = rs.filter(r => r.ok).length;
+      const p = rs.length ? Math.round(ok / rs.length * 100) : 0;
+      const L = strengthLabel(p);
+      const types = {};
+      rs.forEach(r => { types[r.q.t] = types[r.q.t] || {s:0,c:0}; types[r.q.t].s++; if(r.ok) types[r.q.t].c++; });
+      const detail = Object.entries(types).map(([k, v]) =>
+        `${TYPE_ICONS[k]||""}${typeLabel(k)} ${toAr(v.c)}/${toAr(v.s)}`).join(" • ");
+      return `<div class="bank-progress">
+        <h4><span>${s.name}</span><small style="color:${L.c}">${toAr(p)}٪ (${toAr(ok)}/${toAr(rs.length)})</small></h4>
+        <div class="bp-track"><div class="bp-fill" style="width:${p}%;background:${L.c}"></div></div>
+        <div class="bp-meta"><span>${detail}</span></div>
+      </div>`;
+    }).join("");
+    $("#review-list").innerHTML = `<div class="stats-section"><h3>📋 تفصيل الأقسام</h3>${rows}</div>`;
+  } else {
+    $("#review-list").innerHTML = "";
+  }
   window._lastWrong = QUIZ.results.filter(r => !r.ok).map(r => r.q);
 }
 function reviewQuiz(){
   const list = $("#review-list");
   if(!QUIZ.results.length){ toast("لم تجب عن أي سؤال"); return; }
-  list.innerHTML = QUIZ.results.map((r, i) => {
+  const secSummary = QUIZ.sections ? list.innerHTML : "";
+  list.innerHTML = secSummary + QUIZ.results.map((r, i) => {
     const q = r.q;
     const opts = q.o ? Object.entries(q.o).filter(([, v]) => v)
       .map(([k, v]) => `<span class="qi-opt ${k === q.a ? "ok" : ""}">${k}) ${v}</span>`).join("") : "";
