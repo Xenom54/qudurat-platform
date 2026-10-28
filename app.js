@@ -116,11 +116,30 @@ function bankLabel(sid){
 
 /* ───── التنقل ───── */
 const ROUTES = {
-  "": "screen-home", "/": "screen-home", "/home": "screen-home",
-  "/statistics": "screen-stats", "/stats": "screen-stats",
+  "": "screen-home", "/": "screen-home", "/home": "screen-home", "/index.html": "screen-home",
+  "/statistics": "screen-stats", "/stats": "screen-stats", "/statistics.html": "screen-stats",
   "/browse": "screen-browse", "/exam": "screen-exam", "/setup": "screen-setup"
 };
-function setRoute(path){ try{ if(location.hash !== "#" + path) location.hash = path; }catch(e){} }
+function currentPath(){
+  // يدعم الرابط النظيف (/statistics) والهاش (#/statistics)
+  let p = "";
+  try{ p = (location.pathname || "").replace(/\/+$/, ""); }catch(e){}
+  // لو كنا داخل مجلد فرعي (مثل GitHub Pages) خذ آخر مقطع
+  if(p && !ROUTES[p]){
+    const seg = p.split("/").filter(Boolean).pop();
+    if(seg) p = "/" + seg;
+  }
+  if(!p || p === "/index.html"){
+    const h = (location.hash || "").replace(/^#/, "");
+    if(h) p = h;
+  }
+  return p || "/";
+}
+function setRoute(path){
+  try{
+    if(location.hash !== "#" + path) location.hash = path;
+  }catch(e){}
+}
 function show(id){
   $$(".screen").forEach(x => x.classList.remove("active"));
   const el = $("#" + id);
@@ -133,7 +152,7 @@ function goStats(){ setRoute("/statistics"); show("screen-stats"); renderStats()
 function goExam(){ setRoute("/exam"); show("screen-exam"); renderExam(); }
 function goBrowse(){ setRoute("/browse"); show("screen-browse"); renderBrowseFilters(); browseReset(); }
 function routeFromHash(){
-  const p = (location.hash || "").replace(/^#/, "") || "/";
+  const p = currentPath();
   const id = ROUTES[p];
   if(id === "screen-home"){ renderHome(); show(id); return; }
   if(id === "screen-stats"){ show(id); renderStats(); return; }
@@ -1310,5 +1329,4 @@ document.addEventListener("keydown", e => {
 
 /* ───── الإقلاع ───── */
 window.QDATA = window.QDATA || {};
-if(window.location && window.location.hash) routeFromHash();
-else renderHome();
+routeFromHash();
