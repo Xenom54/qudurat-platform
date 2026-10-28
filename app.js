@@ -165,7 +165,8 @@ function renderHome(){
   grid.innerHTML = "";
   const cats = {};
   QMETA.banks.forEach(b => { (cats[b.cat || "بنوك"] = cats[b.cat || "بنوك"] || []).push(b); });
-  const CAT_ICON = {"لفظي أساسي":"📖 اللفظي", "كمي":"🧮 الكمي", "بنوك 2025":"🔥 بنوك 2025", "بنوك 2024":"📚 بنوك 2024"};
+  const CAT_ICON = {"لفظي أساسي":"📖 اللفظي", "كمي":"🧮 الكمي", "بنوك 2025":"🔥 بنوك 2025",
+    "بنوك 2024":"📚 بنوك 2024", "أوراق الأقسام":"🗂️ أوراق الأقسام (الأكثر تكراراً)"};
   Object.entries(cats).forEach(([cat, banks]) => {
     const h = document.createElement("div");
     h.className = "cat-title";
