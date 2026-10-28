@@ -206,3 +206,10 @@ body{
   .quizbar{gap:8px}
   .quiz-score{display:none}
 }
+
+/* ───── عناوين الفئات ───── */
+.cat-title{
+  grid-column:1/-1;font-size:15px;font-weight:800;color:#0b3d38;
+  border-right:4px solid var(--brand-2);padding-right:10px;margin:14px 0 2px;
+}
+#setup-banks .cat-title{margin-top:10px}

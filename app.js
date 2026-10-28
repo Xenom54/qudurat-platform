@@ -88,22 +88,18 @@ function renderHome(){
      <span class="hbadge">🔀 خلط ذكي للأسئلة والخيارات</span>
      <span class="hbadge">💡 شرح بسيط ومفصل</span>
      <span class="hbadge">📈 تتبع تقدمك</span>`;
-  // البنوك
-  const grid = $("#bank-grid"); grid.innerHTML = "";
-  QMETA.banks.forEach(b => {
-    const bs = STATS.banks[b.sid] || {a:{}};
-    const done = Object.keys(bs.a).length;
-    const pct = Math.min(100, Math.round(done/b.count*100));
-    const el = document.createElement("div");
-    el.className = "bank-card";
-    el.innerHTML = `
-      <div class="b-icon">${b.sid==="scribd"?"🧮":"📖"}</div>
-      <h3>${b.label}</h3>
-      <div class="b-meta">${toAr(b.count)} سؤال • ${b.size_kb > 1024 ? (b.size_kb/1024).toFixed(1)+"MB" : toAr(b.size_kb)+"KB"}</div>
-      <div class="b-bar"><div style="width:${pct}%"></div></div>
-      <div class="b-pct">${pct>0 ? "أنجزت "+toAr(pct)+"٪" : "لم تبدأ بعد"}</div>`;
-    el.onclick = () => { SEL.banks = [b.sid]; goSetup(); renderSetup(); };
-    grid.appendChild(el);
+  // البنوك — مجمّعة حسب الفئة
+  const grid = $("#bank-grid");
+  const cats = {};
+  QMETA.banks.forEach(b => { (cats[b.cat || "بنوك"] = cats[b.cat || "بنوك"] || []).push(b); });
+  grid.innerHTML = "";
+  Object.entries(cats).forEach(([cat, banks]) => {
+    const h = document.createElement("div");
+    h.className = "cat-title";
+    h.textContent = cat === "لفظي أساسي" ? "📖 اللفظي" : cat === "كمي" ? "🧮 الكمي" :
+                    cat === "بنوك 2025" ? "🔥 بنوك 2025" : "📚 بنوك 2024";
+    grid.appendChild(h);
+    banks.forEach(b => grid.appendChild(bankCard(b)));
   });
   // الأنواع
   const tg = $("#type-grid"); tg.innerHTML = "";
@@ -121,25 +117,49 @@ function renderHome(){
     <div class="mini-stat"><b>${toAr(STATS.streak)}</b><span>أيام متتالية 🔥</span></div>
     <div class="mini-stat"><b>${toAr(Object.values(STATS.days).reduce((a,b)=>a+b,0))}</b><span>إجمالي المحاولات</span></div>`;
 }
-const TYPE_ICONS = {تناظر:"🔗", خطأ:"❌", اكمال:"✍️", قطع:"📄", كمي:"🧮"};
-const TYPE_NAMES = {تناظر:"التناظر اللفظي", خطأ:"الخطأ السياقي", اكمال:"إكمال الجمل", قطع:"استيعاب المقروء", كمي:"الكمي"};
+function bankCard(b){
+  const bs = STATS.banks[b.sid] || {a:{}};
+  const done = Object.keys(bs.a).length;
+  const pct = Math.min(100, Math.round(done/b.count*100));
+  const el = document.createElement("div");
+  el.className = "bank-card";
+  el.innerHTML = `
+    <div class="b-icon">${b.cat==="كمي"?"🧮":"📖"}</div>
+    <h3>${b.label}</h3>
+    <div class="b-meta">${toAr(b.count)} سؤال</div>
+    <div class="b-bar"><div style="width:${pct}%"></div></div>
+    <div class="b-pct">${pct>0 ? "أنجزت "+toAr(pct)+"٪" : "لم تبدأ بعد"}</div>`;
+  el.onclick = () => { SEL.banks = [b.sid]; goSetup(); renderSetup(); };
+  return el;
+}
+const TYPE_ICONS = {تناظر:"🔗", خطأ:"❌", اكمال:"✍️", قطع:"📄", كمي:"🧮", شاذة:"🚫"};
+const TYPE_NAMES = {تناظر:"التناظر اللفظي", خطأ:"الخطأ السياقي", اكمال:"إكمال الجمل", قطع:"استيعاب المقروء", كمي:"الكمي", شاذة:"المفردة الشاذة"};
 function typeLabel(t){ return TYPE_NAMES[t] || t; }
 
 /* ───── الإعداد ───── */
 const SEL = {banks:[], types:[], count:20, mode:"practice", timer:0};
 function renderSetup(){
-  // البنوك
-  const bw = $("#setup-banks"); bw.innerHTML = "";
-  QMETA.banks.forEach(b => {
-    const btn = document.createElement("button");
-    btn.innerHTML = `<b>${b.label}</b><br><small>${toAr(b.count)} سؤال — اضغط للدمج مع بنوك أخرى ✓</small>`;
-    btn.className = SEL.banks.includes(b.sid) ? "on" : "";
-    btn.onclick = () => {
-      const i = SEL.banks.indexOf(b.sid);
-      if(i >= 0) SEL.banks.splice(i,1); else SEL.banks.push(b.sid);
-      renderSetup();
-    };
-    bw.appendChild(btn);
+  // البنوك — مجمّعة حسب الفئة
+  const bw = $("#setup-banks");
+  const cats = {};
+  QMETA.banks.forEach(b => { (cats[b.cat || "بنوك"] = cats[b.cat || "بنوك"] || []).push(b); });
+  bw.innerHTML = "";
+  Object.entries(cats).forEach(([cat, banks]) => {
+    const h = document.createElement("div");
+    h.className = "cat-title";
+    h.textContent = cat;
+    bw.appendChild(h);
+    banks.forEach(b => {
+      const btn = document.createElement("button");
+      btn.innerHTML = `<b>${b.label}</b><br><small>${toAr(b.count)} سؤال — اضغط للدمج ✓</small>`;
+      btn.className = SEL.banks.includes(b.sid) ? "on" : "";
+      btn.onclick = () => {
+        const i = SEL.banks.indexOf(b.sid);
+        if(i >= 0) SEL.banks.splice(i,1); else SEL.banks.push(b.sid);
+        renderSetup();
+      };
+      bw.appendChild(btn);
+    });
   });
   // الأنواع
   const tw = $("#setup-types"); tw.innerHTML = "";
